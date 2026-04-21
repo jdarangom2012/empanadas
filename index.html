@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Contador de Empanadas</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #FFF8EE; --primary: #E8521A; --primary-dark: #C43D0A;
+    --secondary: #F5A623; --accent: #2D6A4F; --text: #1A1A1A;
+    --card: #FFFFFF; --shadow: 0 8px 32px rgba(232,82,26,0.15);
+  }
+  body { font-family: 'Nunito', sans-serif; background: var(--bg); min-height: 100vh; display: flex; flex-direction: column; align-items: center; overflow-x: hidden; }
+  header { width: 100%; background: var(--primary); padding: 20px 24px 24px; text-align: center; border-radius: 0 0 32px 32px; box-shadow: 0 6px 24px rgba(232,82,26,0.3); position: relative; overflow: hidden; }
+  header::before { content: '🫓'; position: absolute; font-size: 120px; opacity: 0.08; top: -20px; right: -20px; transform: rotate(-20deg); }
+  header h1 { font-family: 'Fredoka One', cursive; color: white; font-size: 2rem; letter-spacing: 1px; }
+  header p { color: rgba(255,255,255,0.85); font-size: 0.9rem; margin-top: 4px; font-weight: 600; }
+  .sync-status { display: inline-block; margin-top: 8px; font-size: 0.75rem; font-weight: 700; padding: 3px 12px; border-radius: 20px; background: rgba(255,255,255,0.2); color: white; }
+  .container { width: 100%; max-width: 420px; padding: 24px 16px; display: flex; flex-direction: column; gap: 20px; }
+  .total-card { background: var(--card); border-radius: 24px; padding: 28px 24px; text-align: center; box-shadow: var(--shadow); border: 2px solid rgba(232,82,26,0.08); }
+  .total-label { font-size: 0.85rem; font-weight: 700; color: var(--primary); text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; }
+  .total-number { font-family: 'Fredoka One', cursive; font-size: 5rem; color: var(--text); line-height: 1; transition: transform 0.15s ease; }
+  .total-number.bump { transform: scale(1.15); }
+  .total-sub { margin-top: 8px; font-size: 0.9rem; color: #888; font-weight: 600; }
+  .total-pesos { margin-top: 12px; font-family: 'Fredoka One', cursive; font-size: 1.8rem; color: var(--accent); background: rgba(45,106,79,0.08); border-radius: 14px; padding: 8px 16px; display: inline-block; }
+  .days-card { background: var(--card); border-radius: 24px; padding: 20px; box-shadow: var(--shadow); border: 2px solid rgba(245,166,35,0.15); }
+  .days-title { font-size: 0.8rem; font-weight: 700; color: #AAA; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 14px; text-align: center; }
+  .days-grid { display: flex; flex-direction: column; gap: 8px; }
+  .day-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #FFFBF5; border-radius: 12px; border-left: 4px solid var(--secondary); }
+  .day-row.today { border-left-color: var(--primary); background: #FFF5F2; }
+  .day-name { font-weight: 800; font-size: 0.85rem; color: var(--text); }
+  .day-stats { display: flex; gap: 10px; align-items: center; }
+  .day-qty { font-family: 'Fredoka One', cursive; font-size: 1rem; color: var(--primary); }
+  .day-pesos { font-family: 'Fredoka One', cursive; font-size: 0.95rem; color: var(--accent); background: rgba(45,106,79,0.08); padding: 2px 8px; border-radius: 10px; }
+  .days-loading { text-align: center; color: #CCC; font-size: 0.85rem; padding: 12px; font-weight: 700; }
+  .input-card { background: var(--card); border-radius: 24px; padding: 20px; box-shadow: var(--shadow); }
+  .input-card label { display: block; font-weight: 700; font-size: 0.85rem; color: #555; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+  .input-row { display: flex; gap: 10px; align-items: center; }
+  .qty-input { flex: 1; font-family: 'Fredoka One', cursive; font-size: 2rem; text-align: center; border: 2.5px solid #E0E0E0; border-radius: 16px; padding: 12px; color: var(--text); background: #FAFAFA; outline: none; transition: border-color 0.2s; -moz-appearance: textfield; }
+  .qty-input::-webkit-outer-spin-button, .qty-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .qty-input:focus { border-color: var(--primary); background: white; }
+  .btn-add { background: var(--primary); color: white; border: none; border-radius: 16px; padding: 14px 22px; font-family: 'Fredoka One', cursive; font-size: 1.1rem; cursor: pointer; transition: background 0.2s, transform 0.1s; box-shadow: 0 4px 14px rgba(232,82,26,0.35); white-space: nowrap; }
+  .btn-add:active { transform: scale(0.95); background: var(--primary-dark); }
+  .quick-section label { display: block; font-weight: 700; font-size: 0.8rem; color: #888; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .quick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .btn-quick { background: white; border: 2px solid #F0E8DF; border-radius: 14px; padding: 14px 8px; font-family: 'Fredoka One', cursive; font-size: 1.2rem; color: var(--text); cursor: pointer; transition: all 0.15s ease; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+  .btn-quick:active { background: var(--secondary); border-color: var(--secondary); color: white; transform: scale(0.93); }
+  .history-card { background: var(--card); border-radius: 24px; padding: 20px; box-shadow: var(--shadow); }
+  .history-header { margin-bottom: 14px; }
+  .history-header span { font-weight: 700; font-size: 0.85rem; color: #555; text-transform: uppercase; letter-spacing: 1px; }
+  .history-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+  .history-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #FFF8F5; border-radius: 12px; animation: slideIn 0.25s ease; }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+  .entry-info { display: flex; align-items: center; gap: 8px; }
+  .entry-icon { font-size: 1.2rem; }
+  .entry-qty { font-family: 'Fredoka One', cursive; font-size: 1.1rem; color: var(--primary); }
+  .entry-time { font-size: 0.75rem; color: #BBB; font-weight: 600; }
+  .entry-running { font-family: 'Fredoka One', cursive; font-size: 0.85rem; color: var(--accent); background: rgba(45,106,79,0.1); padding: 3px 10px; border-radius: 20px; }
+  .empty-msg { text-align: center; color: #CCC; font-size: 0.9rem; padding: 20px; font-weight: 700; }
+  .toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(80px); background: var(--accent); color: white; padding: 10px 24px; border-radius: 40px; font-weight: 700; font-size: 0.9rem; transition: transform 0.3s ease; z-index: 999; pointer-events: none; }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🫓 Empanadas</h1>
+  <p>Contador de ventas del día</p>
+  <span class="sync-status" id="syncStatus">⏳ Conectando...</span>
+</header>
+
+<div class="container">
+
+  <div class="total-card">
+    <div class="total-label">Total vendidas hoy</div>
+    <div class="total-number" id="totalDisplay">0</div>
+    <div class="total-sub" id="totalSub">¡Empieza a contar! 🎉</div>
+    <div class="total-pesos" id="totalPesos">💰 $0</div>
+  </div>
+
+  <div class="days-card">
+    <div class="days-title">📅 Últimos 3 días</div>
+    <div class="days-grid" id="daysGrid">
+      <div class="days-loading">Cargando...</div>
+    </div>
+  </div>
+
+  <div class="input-card">
+    <label>Ingresar cantidad vendida</label>
+    <div class="input-row">
+      <input class="qty-input" type="number" id="qtyInput" placeholder="0" min="1" max="9999">
+      <button class="btn-add" onclick="addAmount()">＋ Agregar</button>
+    </div>
+  </div>
+
+  <div class="quick-section">
+    <label>Accesos rápidos</label>
+    <div class="quick-grid">
+      <button class="btn-quick" onclick="quickAdd(1)">+1</button>
+      <button class="btn-quick" onclick="quickAdd(2)">+2</button>
+      <button class="btn-quick" onclick="quickAdd(5)">+5</button>
+      <button class="btn-quick" onclick="quickAdd(7)">+7</button>
+      <button class="btn-quick" onclick="quickAdd(10)">+10</button>
+      <button class="btn-quick" onclick="quickAdd(12)">+12</button>
+      <button class="btn-quick" onclick="quickAdd(24)">+24</button>
+      <button class="btn-quick" onclick="quickAdd(50)">+50</button>
+    </div>
+  </div>
+
+  <div class="history-card">
+    <div class="history-header">
+      <span>📋 Historial de hoy</span>
+    </div>
+    <div class="history-list" id="historyList">
+      <div class="empty-msg">Cargando historial...</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const SUPABASE_URL = 'https://dzsdvyyetovpbcxbkncw.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_n8cHfFT59y3z2COnyJiGYg_xlK_lCCt';
+  const PRECIO_UNIT  = 500;
+  const { createClient } = supabase;
+  const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  let total         = 0;
+  let totalPesosVal = 0;
+  let historyData   = [];
+  let midnightTimer = null;
+
+  const totalDisplay = document.getElementById('totalDisplay');
+  const totalSub     = document.getElementById('totalSub');
+  const totalPesosEl = document.getElementById('totalPesos');
+  const historyList  = document.getElementById('historyList');
+  const qtyInput     = document.getElementById('qtyInput');
+  const toast        = document.getElementById('toast');
+  const syncStatus   = document.getElementById('syncStatus');
+  const daysGrid     = document.getElementById('daysGrid');
+
+  function fechaLocal(offsetDias) {
+    offsetDias = offsetDias || 0;
+    var d = new Date();
+    d.setDate(d.getDate() + offsetDias);
+    var y   = d.getFullYear();
+    var m   = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+
+  function nombreDia(fechaStr) {
+    var hoy   = fechaLocal(0);
+    var ayer  = fechaLocal(-1);
+    var antes = fechaLocal(-2);
+    if (fechaStr === hoy)   return '📍 Hoy';
+    if (fechaStr === ayer)  return 'Ayer';
+    if (fechaStr === antes) {
+      var d = new Date(fechaStr + 'T12:00:00');
+      return d.toLocaleDateString('es-CO', { weekday: 'long' });
+    }
+    return fechaStr;
+  }
+
+  function programarMedianoche() {
+    if (midnightTimer) clearTimeout(midnightTimer);
+    var ahora  = new Date();
+    var manana = new Date(ahora);
+    manana.setDate(manana.getDate() + 1);
+    manana.setHours(0, 0, 5, 0);
+    var msHasta = manana - ahora;
+    midnightTimer = setTimeout(function() {
+      total         = 0;
+      totalPesosVal = 0;
+      historyData   = [];
+      init();
+    }, msHasta);
+  }
+
+  async function init() {
+    try {
+      var hoy = fechaLocal(0);
+
+      var res1 = await db
+        .from('ventas')
+        .select('*')
+        .gte('created_at', hoy + 'T00:00:00')
+        .order('id', { ascending: false });
+
+      if (res1.error) throw res1.error;
+
+      historyData   = res1.data || [];
+      total         = historyData.filter(function(h) { return h.cantidad > 0; }).reduce(function(s, h) { return s + h.cantidad; }, 0);
+      totalPesosVal = historyData.filter(function(h) { return h.cantidad > 0; }).reduce(function(s, h) { return s + (h.total_pesos_entrada || h.cantidad * PRECIO_UNIT); }, 0);
+
+      var hace3 = fechaLocal(-2);
+      var res2  = await db
+        .from('ventas')
+        .select('created_at, cantidad, total_pesos_entrada')
+        .gte('created_at', hace3 + 'T00:00:00')
+        .gt('cantidad', 0);
+
+      renderDays(res2.data || []);
+      syncStatus.textContent = '✅ Conectado';
+      updateUI();
+      programarMedianoche();
+    } catch (e) {
+      syncStatus.textContent = '❌ Sin conexión';
+      showToast('Error al conectar ⚠️');
+      historyList.innerHTML = '<div class="empty-msg">Error de conexión ⚠️</div>';
+      daysGrid.innerHTML    = '<div class="days-loading">Sin datos</div>';
+    }
+  }
+
+  function renderDays(data) {
+    var dias = {};
+    for (var i = 0; i <= 2; i++) {
+      dias[fechaLocal(-i)] = { cantidad: 0, pesos: 0 };
+    }
+    data.forEach(function(r) {
+      var fecha = r.created_at.split('T')[0];
+      if (dias[fecha] !== undefined) {
+        dias[fecha].cantidad += r.cantidad;
+        dias[fecha].pesos    += (r.total_pesos_entrada || r.cantidad * PRECIO_UNIT);
+      }
+    });
+
+    var hoy     = fechaLocal(0);
+    var entradas = Object.entries(dias).sort(function(a, b) { return b[0].localeCompare(a[0]); });
+    daysGrid.innerHTML = entradas.map(function(entry) {
+      var fecha = entry[0];
+      var vals  = entry[1];
+      return '<div class="day-row ' + (fecha === hoy ? 'today' : '') + '">' +
+        '<span class="day-name">' + nombreDia(fecha) + '</span>' +
+        '<div class="day-stats">' +
+          '<span class="day-qty">🫓 ' + vals.cantidad + '</span>' +
+          '<span class="day-pesos">💰 $' + vals.pesos.toLocaleString('es-CO') + '</span>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  async function addAmount() {
+    var val = parseInt(qtyInput.value);
+    if (!val || val <= 0) { showToast('Ingresa una cantidad válida ⚠️'); return; }
+    await register(val, val * PRECIO_UNIT);
+    qtyInput.value = '';
+    qtyInput.focus();
+  }
+
+  async function quickAdd(n) {
+    await register(n, n * PRECIO_UNIT);
+  }
+
+  async function register(cantidad, pesos) {
+    var newTotal = total + cantidad;
+    var newPesos = totalPesosVal + pesos;
+    var hora = new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+    try {
+      var res = await db.from('ventas').insert([{
+        cantidad: cantidad,
+        hora: hora,
+        total_acumulado: newTotal,
+        total_pesos: newPesos,
+        total_pesos_entrada: pesos
+      }]).select();
+      if (res.error) throw res.error;
+      total         = newTotal;
+      totalPesosVal = newPesos;
+      historyData.unshift(res.data[0]);
+
+      var hace3 = fechaLocal(-2);
+      var res2  = await db
+        .from('ventas')
+        .select('created_at, cantidad, total_pesos_entrada')
+        .gte('created_at', hace3 + 'T00:00:00')
+        .gt('cantidad', 0);
+      renderDays(res2.data || []);
+
+      updateUI();
+      bumpAnimation();
+      showToast('+' + cantidad + ' empanada' + (cantidad > 1 ? 's' : '') + ' registrada' + (cantidad > 1 ? 's' : '') + ' 🫓');
+    } catch (e) {
+      showToast('Error al guardar ⚠️');
+    }
+  }
+
+  function updateUI() {
+    totalDisplay.textContent = total;
+    totalPesosEl.textContent = '💰 $' + totalPesosVal.toLocaleString('es-CO');
+    if (total === 0) {
+      totalSub.textContent = '¡Empieza a contar! 🎉';
+    } else if (total < 10) {
+      totalSub.textContent = '¡Buen comienzo! 💪';
+    } else if (total < 50) {
+      totalSub.textContent = '¡Vamos muy bien! 🔥';
+    } else if (total < 100) {
+      totalSub.textContent = '¡Excelente día! 🚀';
+    } else {
+      totalSub.textContent = '¡Tremendo día empandera! 🏆';
+    }
+
+    if (historyData.length === 0) {
+      historyList.innerHTML = '<div class="empty-msg">Aún no hay ventas registradas hoy</div>';
+    } else {
+      historyList.innerHTML = historyData.map(function(h) {
+        return '<div class="history-item">' +
+          '<div class="entry-info">' +
+            '<span class="entry-icon">🫓</span>' +
+            '<span class="entry-qty">+' + h.cantidad + '</span>' +
+            '<span class="entry-time">' + h.hora + '</span>' +
+          '</div>' +
+          '<span class="entry-running">+$' + (h.total_pesos_entrada || h.cantidad * PRECIO_UNIT).toLocaleString('es-CO') + '</span>' +
+        '</div>';
+      }).join('');
+    }
+  }
+
+  function bumpAnimation() {
+    totalDisplay.classList.add('bump');
+    setTimeout(function() { totalDisplay.classList.remove('bump'); }, 150);
+  }
+
+  var toastTimer;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function() { toast.classList.remove('show'); }, 2500);
+  }
+
+  qtyInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') addAmount(); });
+  init();
+</script>
+</body>
+</html>
